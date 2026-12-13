@@ -3,7 +3,7 @@
   'use strict';
 
   /* ------------------------------------------------------------------ config */
-  const REPO = 'uchathyakg-bit/festradar';
+  const REPO = 'festradar-india/festradar-india.github.io';
   const REPO_URL = 'https://github.com/' + REPO;
   const SUGGEST_URL = REPO_URL + '/issues/new?template=suggest-event.yml';
   const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';

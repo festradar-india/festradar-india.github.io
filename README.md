@@ -4,7 +4,7 @@
 
 FestRadar is a free, sign-up-free website for discovering college fests, hackathons, concerts, literature festivals, expos and cultural festivals across India.
 
-**Live site:** https://uchathyakg-bit.github.io/festradar/
+**Live site:** https://festradar-india.github.io/
 
 ## Features
 
