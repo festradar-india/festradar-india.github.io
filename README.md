@@ -13,6 +13,10 @@ FestRadar is a free, sign-up-free website for discovering college fests, hackath
 - **Explore with filters.** Filter by category, status, weekend / next 7 / next 30 days, month, state, city, online or in-person, free entry and confirmed dates. Show results as a grid or a list, sorted by date, popularity, deadline or A–Z.
 - **Event pages.** Each has a countdown, venue map, Google / Outlook / Apple (.ics) calendar export, WhatsApp / X / LinkedIn sharing, similar events, nearby events and a link to the source.
 - **Calendar.** A month grid of confirmed events, a "running all month" strip for long seasons, and a separate list of events whose dates are still expected.
+- **Season timeline.** Every event of the next 3, 6 or 12 months shown as bars on one timeline, grouped by category, with a line marking today. It makes clashes and free weekends easy to spot.
+- **Near me.** Sort events by distance from where you are, or zoom the map to your location. Your location never leaves your browser.
+- **Poster download.** Make a 1080×1350 poster of any event, ready for an Instagram story or WhatsApp status.
+- **Surprise me.** The dice button in the header, or the link `#/surprise`, opens a random upcoming event.
 - **Map.** Every event pinned on an interactive map, colour-coded by category.
 - **Saved list.** Saved events stay in your browser with no account. Export them all to your calendar or share the list with a link.
 - **Quick search.** Press `/` or `Ctrl + K` anywhere.

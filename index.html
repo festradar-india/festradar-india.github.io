@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/styles.css?v=8">
+  <link rel="stylesheet" href="assets/css/styles.css?v=12">
   <script>
     (function () {
       try {
@@ -44,6 +44,7 @@
       <nav class="main-nav" aria-label="Primary">
         <a href="#/explore" data-nav="explore">Explore</a>
         <a href="#/calendar" data-nav="calendar">Calendar</a>
+        <a href="#/timeline" data-nav="timeline">Timeline</a>
         <a href="#/map" data-nav="map">Map</a>
         <a href="#/cities" data-nav="cities">Cities</a>
         <a href="#/about" data-nav="about">About</a>
@@ -53,6 +54,9 @@
           <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <span class="search-trigger-text">Search events</span>
           <kbd>/</kbd>
+        </button>
+        <button class="icon-btn surprise-btn" type="button" data-surprise aria-label="Surprise me: open a random upcoming event" title="Surprise me">
+          <svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.3" fill="currentColor" stroke="none"/></svg>
         </button>
         <a class="icon-btn saved-link" href="#/saved" aria-label="Saved events" data-nav="saved">
           <svg class="i" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2Z"/></svg>
@@ -95,8 +99,10 @@
       <div>
         <h4>Tools</h4>
         <a href="#/calendar">Calendar</a>
+        <a href="#/timeline">Season timeline</a>
         <a href="#/map">Map</a>
-        <a href="#/cities">Cities</a>
+        <a href="#/explore?sort=near">Events near me</a>
+        <a href="#/surprise">Surprise me</a>
         <a href="#/saved">My saved list</a>
       </div>
       <div>
@@ -132,8 +138,12 @@
     </div>
   </div>
 
+  <button class="to-top" type="button" data-to-top aria-label="Back to top">
+    <svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+  </button>
+
   <div class="toast-stack" id="toasts" aria-live="polite"></div>
 
-  <script src="assets/js/app.js?v=8" defer></script>
+  <script src="assets/js/app.js?v=12" defer></script>
 </body>
 </html>

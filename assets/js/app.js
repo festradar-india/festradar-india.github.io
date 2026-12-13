@@ -59,7 +59,12 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
     history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8M12 8v4.5l3 1.8"/>',
-    map: '<path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6Z"/><path d="M9 4v14M15 6v14"/>'
+    map: '<path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6Z"/><path d="M9 4v14M15 6v14"/>',
+    dice: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.3" fill="currentColor" stroke="none"/>',
+    locate: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+    image: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 18 5.5-5.5 4 4 2.5-2.5 4.5 4.5"/>',
+    timeline: '<rect x="3" y="4.5" width="11" height="3.5" rx="1.75"/><rect x="8" y="10.25" width="13" height="3.5" rx="1.75"/><rect x="5" y="16" width="9" height="3.5" rx="1.75"/>',
+    arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>'
   };
 
   /* ------------------------------------------------------------------ helpers */
@@ -163,6 +168,41 @@
     return out;
   }
   const nextEdition = (e) => DATA.find((x) => x.projectedFrom === e.id);
+
+  /* ------------------------------------------------------------------ near me
+     The visitor's location is only used in this tab (sessionStorage) to sort by distance. */
+  let USER_LOC = (() => { try { return JSON.parse(sessionStorage.getItem('fr:loc')); } catch (x) { return null; } })();
+  function kmTo(e) {
+    if (!USER_LOC || e.lat == null || e.lng == null) return null;
+    const r = Math.PI / 180, dLat = (e.lat - USER_LOC.lat) * r, dLng = (e.lng - USER_LOC.lng) * r;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(USER_LOC.lat * r) * Math.cos(e.lat * r) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(a));
+  }
+  const fmtKm = (k) => (k < 10 ? k.toFixed(1) : Math.round(k).toLocaleString('en-IN')) + ' km';
+  const distTag = (e) => { const k = kmTo(e); return k == null ? '' : `<span class="dist">${fmtKm(k)}</span>`; };
+  function locate() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) { reject(new Error('unsupported')); return; }
+      navigator.geolocation.getCurrentPosition((pos) => {
+        USER_LOC = { lat: +pos.coords.latitude.toFixed(3), lng: +pos.coords.longitude.toFixed(3) };
+        try { sessionStorage.setItem('fr:loc', JSON.stringify(USER_LOC)); } catch (x) { /* ignore */ }
+        resolve(USER_LOC);
+      }, reject, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+    });
+  }
+  const LOC_FAIL = 'Could not get your location. Allow location access for this site and try again.';
+
+  /* ------------------------------------------------------------------ surprise me */
+  function surprise(viaRoute) {
+    const cur = viaRoute ? null : parseHash().parts[1];
+    let pool = DATA.filter((e) => isActive(e) && e.id !== cur && diffDays(TODAY, e.start) <= 120);
+    if (!pool.length) pool = DATA.filter((e) => isActive(e) && e.id !== cur);
+    if (!pool.length) return;
+    let r = Math.random() * pool.reduce((s, e) => s + 25 + e.hype, 0);
+    const pick = pool.find((e) => (r -= 25 + e.hype) < 0) || pool[0];
+    if (viaRoute) location.replace('#/event/' + pick.id); else location.hash = '#/event/' + pick.id;
+    toast('Surprise! Here’s one to check out', 'dice');
+  }
 
   function relLabel(n) {
     if (n <= 0) return 'Today';
@@ -284,7 +324,7 @@
         <div class="card-date ${e.confirmed ? '' : 'tent'}">${icon('cal', 'i-xs')}${esc(dateText(e))}</div>
         <h3><a href="#/event/${e.id}">${esc(e.title)}</a></h3>
         <div class="card-org">${esc(e.org)}</div>
-        <div class="card-meta"><span>${icon(e.mode === 'online' ? 'laptop' : 'pin', 'i-xs')}${esc(placeShort(e))}</span><span class="${isFree(e) ? 'free' : ''}">${icon('ticket', 'i-xs')}${entryShort(e)}</span></div>
+        <div class="card-meta"><span>${icon(e.mode === 'online' ? 'laptop' : 'pin', 'i-xs')}${esc(placeShort(e))}${distTag(e)}</span><span class="${isFree(e) ? 'free' : ''}">${icon('ticket', 'i-xs')}${entryShort(e)}</span></div>
       </div>
     </article>`;
   }
@@ -296,10 +336,36 @@
       <div class="row-main">
         <h3><a href="#/event/${e.id}">${esc(e.title)}</a></h3>
         <p>${esc(e.org)} · ${esc(dateText(e))}</p>
-        <div class="card-meta"><span>${icon(e.mode === 'online' ? 'laptop' : 'pin', 'i-xs')}${esc(placeShort(e))}</span><span><span class="dot-c" style="--c:${cat(e).colors[0]}"></span>${cat(e).short}</span><span class="${isFree(e) ? 'free' : ''}">${icon('ticket', 'i-xs')}${entryShort(e)}</span></div>
+        <div class="card-meta"><span>${icon(e.mode === 'online' ? 'laptop' : 'pin', 'i-xs')}${esc(placeShort(e))}${distTag(e)}</span><span><span class="dot-c" style="--c:${cat(e).colors[0]}"></span>${cat(e).short}</span><span class="${isFree(e) ? 'free' : ''}">${icon('ticket', 'i-xs')}${entryShort(e)}</span></div>
       </div>
       <div class="row-side">${statusBadge(e)}${saveBtn(e)}</div>
     </article>`;
+  }
+  // Horizontal rail with prev/next buttons (buttons hide on touch screens, where swiping is natural).
+  function railHTML(items, cls = 'stagger') {
+    return `<div class="rail-wrap at-start"><button class="rail-btn prev" type="button" data-rail="-1" aria-label="Scroll back">${icon('chevL')}</button><div class="rail ${cls}">${items}</div><button class="rail-btn next" type="button" data-rail="1" aria-label="Scroll forward">${icon('chevR')}</button></div>`;
+  }
+  function armRails() {
+    $$('.rail-wrap').forEach((w) => {
+      if (w._armed) return;
+      w._armed = true;
+      const r = $('.rail', w);
+      const upd = () => { w.classList.toggle('at-start', r.scrollLeft < 8); w.classList.toggle('at-end', r.scrollLeft + r.clientWidth > r.scrollWidth - 8); };
+      r.addEventListener('scroll', upd, { passive: true });
+      upd();
+    });
+  }
+  // Sections below the fold fade up as they scroll into view.
+  const revealer = ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    ? new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); revealer.unobserve(en.target); } }), { rootMargin: '0px 0px -6% 0px' })
+    : null;
+  function armReveal() {
+    if (!revealer) return;
+    $$('#app .section > .wrap, #app .section-tight > .wrap').forEach((el) => {
+      if (el.getBoundingClientRect().top < window.innerHeight) return;
+      el.classList.add('reveal');
+      revealer.observe(el);
+    });
   }
   function emptyState(title, body, action = '') {
     return `<div class="empty fade-in"><div class="empty-art">${icon('compass')}</div><h3>${title}</h3><p>${body}</p>${action}</div>`;
@@ -345,7 +411,7 @@
     return lines.join('\r\n');
   }
   function download(name, text, type = 'text/calendar') {
-    const blob = new Blob([text], { type: type + ';charset=utf-8' });
+    const blob = text instanceof Blob ? text : new Blob([text], { type: type + ';charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
@@ -359,6 +425,85 @@
     const p = new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', subject: e.title, startdt: e.start, enddt: addDays(e.end, 1), allday: 'true', body: e.about + '\n\n' + eventUrl(e), location: placeLong(e) });
     return 'https://outlook.live.com/calendar/0/deeplink/compose?' + p.toString();
   }
+  /* ------------------------------------------------------------------ share poster (1080×1350 PNG, made in the browser) */
+  function wrapText(g, text, maxW) {
+    const words = String(text).split(/\s+/), lines = [];
+    let line = '';
+    for (const w of words) {
+      const t = line ? line + ' ' + w : w;
+      if (g.measureText(t).width <= maxW || !line) line = t; else { lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  function pill(g, x, y, text, bg, fg) {
+    g.font = '700 30px Inter, system-ui, sans-serif';
+    const w = g.measureText(text).width + 44;
+    g.fillStyle = bg;
+    g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, 56, 28); else g.rect(x, y, w, 56); g.fill();
+    g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x + 22, y + 29); g.textBaseline = 'alphabetic';
+    return w;
+  }
+  async function makePoster(e) {
+    const W = 1080, H = 1350, P = 84;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    const svg = cover(e, { text: false, w: W, h: H }).replace('<svg ', `<svg width="${W}" height="${H}" `);
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+    g.drawImage(img, 0, 0, W, H);
+    const shade = g.createLinearGradient(0, H * 0.3, 0, H);
+    shade.addColorStop(0, 'rgba(8,8,16,0)'); shade.addColorStop(1, 'rgba(8,8,16,.82)');
+    g.fillStyle = shade; g.fillRect(0, 0, W, H);
+    try { await Promise.all(['800 100px "Bricolage Grotesque"', '700 40px Inter', '500 34px Inter'].map((f) => document.fonts.load(f))); } catch (x) { /* fall back to system fonts */ }
+
+    // brand mark + name
+    g.save(); g.translate(P, P); g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = 4;
+    g.globalAlpha = 0.45; g.beginPath(); g.arc(28, 28, 26, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = 0.75; g.beginPath(); g.arc(28, 28, 15, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = 1; g.beginPath(); g.moveTo(28, 28); g.arc(28, 28, 26, -Math.PI / 2, -Math.PI / 6); g.closePath(); g.fill();
+    g.font = '800 44px "Bricolage Grotesque", Inter, sans-serif'; g.textBaseline = 'middle'; g.fillText('FestRadar', 72, 30);
+    g.restore();
+    g.font = '700 30px Inter, system-ui, sans-serif';
+    pill(g, W - P - (g.measureText(cat(e).short).width + 44), P, cat(e).short, 'rgba(255,255,255,.22)', '#fff');
+
+    // text block, laid out from the bottom up
+    const urlText = eventUrl(e).replace(/^https?:\/\//, '');
+    g.fillStyle = 'rgba(255,255,255,.78)'; g.font = '600 28px Inter, system-ui, sans-serif';
+    let y = H - P;
+    g.fillText(g.measureText(urlText).width > W - 2 * P ? urlText.replace(/#\/event\/.*/, '') : urlText, P, y);
+    y -= 56; g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(P, y, W - 2 * P, 2);
+    y -= 52; g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '500 32px Inter, system-ui, sans-serif';
+    g.fillText(wrapText(g, e.org, W - 2 * P)[0], P, y);
+    y -= 56; g.fillStyle = '#fff'; g.font = '600 36px Inter, system-ui, sans-serif';
+    g.fillText(wrapText(g, e.mode === 'online' ? 'Online' : [e.venue, e.city].filter((v, i, a) => v && a.indexOf(v) === i).join(', '), W - 2 * P)[0], P, y);
+    y -= 62; g.font = '700 44px Inter, system-ui, sans-serif'; g.fillStyle = '#fff';
+    g.fillText(dateText(e), P, y);
+    let fs = 132, lines;
+    do { g.font = `800 ${fs}px "Bricolage Grotesque", Inter, sans-serif`; lines = wrapText(g, e.title, W - 2 * P); fs -= 6; } while ((lines.length > 3 || lines.some((l) => g.measureText(l).width > W - 2 * P)) && fs > 56);
+    fs += 6;
+    y -= 54;
+    g.fillStyle = '#fff';
+    for (let i = lines.length - 1; i >= 0; i--) { y -= fs * 0.98; g.fillText(lines[i], P, y + fs * 0.8); }
+    if (!e.confirmed) pill(g, P, y - 80, '≈ Dates expected', 'rgba(245,179,83,.95)', '#2B1A00');
+    return new Promise((res) => cv.toBlob(res, 'image/png'));
+  }
+  async function sharePoster(e, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const blob = await makePoster(e);
+      const name = e.id + '-festradar.png';
+      const file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
+      if (file && navigator.canShare && matchMedia('(pointer: coarse)').matches && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: e.title, text: `${e.title} · ${dateText(e)}` }); return; } catch (x) { if (x.name === 'AbortError') return; }
+      }
+      download(name, blob);
+      toast('Poster downloaded, ready for your story', 'image');
+    } catch (x) {
+      toast('Could not make the poster in this browser', 'info');
+    } finally { if (btn) btn.disabled = false; }
+  }
+
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; }
     catch (e) {
@@ -381,6 +526,7 @@
   function render() {
     const { parts, params, path } = parseHash();
     const route = parts[0] || 'home';
+    if (route === 'surprise' && DATA.length) { surprise(true); return; }
     if (currentMap) { currentMap.remove(); currentMap = null; }
     closePalette(true);
     const app = $('#app');
@@ -393,6 +539,7 @@
       case 'explore': renderExplore(app, params); document.title = 'Explore events · FestRadar'; break;
       case 'event': renderEvent(app, parts[1]); break;
       case 'calendar': renderCalendar(app, params); document.title = 'Event calendar · FestRadar'; break;
+      case 'timeline': renderTimeline(app, params); document.title = 'Season timeline · FestRadar'; break;
       case 'map': renderMap(app, params); document.title = 'Event map · FestRadar'; break;
       case 'cities': renderCities(app); document.title = 'Events by city · FestRadar'; break;
       case 'saved': renderSaved(app, params); document.title = 'Saved events · FestRadar'; break;
@@ -402,6 +549,8 @@
     $('.site-footer').style.display = route === 'map' ? 'none' : '';
     if (pathChanged) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     tickCountdowns();
+    armRails();
+    armReveal();
   }
   function setParams(mut, rerender) {
     const { path, params } = parseHash();
@@ -474,7 +623,9 @@
           <div class="hero-chips">
             <a class="chip" href="#/explore?status=live"><span class="dot" style="background:var(--live)"></span>Live now <span class="n">${live.length}</span></a>
             <a class="chip" href="#/explore?when=weekend">This weekend</a>
-            ${catCounts.filter((c) => c[1]).slice(0, 5).map(([k, n]) => `<a class="chip" href="#/explore?cat=${k}"><span class="dot" style="background:${CATS[k].colors[0]}"></span>${CATS[k].short} <span class="n">${n}</span></a>`).join('')}
+            <a class="chip" href="#/explore?sort=near">${icon('locate', 'i-xs')}Near me</a>
+            <button class="chip chip-fun" type="button" data-surprise>${icon('dice', 'i-xs')}Surprise me</button>
+            ${catCounts.filter((c) => c[1]).slice(0, 4).map(([k, n]) => `<a class="chip" href="#/explore?cat=${k}"><span class="dot" style="background:${CATS[k].colors[0]}"></span>${CATS[k].short} <span class="n">${n}</span></a>`).join('')}
           </div>
           <div class="hero-stats">
             <div class="stat"><b>${active.length}</b><span>events on the radar</span></div>
@@ -489,7 +640,7 @@
 
     ${live.length ? `<section class="section-tight"><div class="wrap">
       <div class="section-head"><div><div class="kicker">On right now</div><h2>Happening now</h2></div><a class="link-more" href="#/explore?status=live">See all ${icon('arrowR', 'i-sm')}</a></div>
-      <div class="rail stagger">${live.map(card).join('')}</div>
+      ${railHTML(live.map(card).join(''))}
     </div></section>` : ''}
 
     ${spotlight ? `<section class="section"><div class="wrap">
@@ -519,7 +670,7 @@
     </div></section>
 
     <section class="section"><div class="wrap">
-      <div class="section-head"><div><div class="kicker">Plan ahead</div><h2>Next 30 days</h2><p>Everything starting between today and ${fmtDay(addDays(TODAY, 30))}.</p></div><a class="link-more" href="#/calendar">Open calendar ${icon('arrowR', 'i-sm')}</a></div>
+      <div class="section-head"><div><div class="kicker">Plan ahead</div><h2>Next 30 days</h2><p>Everything starting between today and ${fmtDay(addDays(TODAY, 30))}.</p></div><div class="head-links"><a class="link-more" href="#/timeline">Season timeline ${icon('arrowR', 'i-sm')}</a><a class="link-more" href="#/calendar">Calendar ${icon('arrowR', 'i-sm')}</a></div></div>
       ${in30.length ? `<div class="timeline">${in30.map((e) => { const x = D(e.start); return `<div class="tl-item"><div class="tl-day"><b>${e.confirmed ? x.getUTCDate() : '~'}</b><span>${MONTHS[x.getUTCMonth()]}</span></div><div><h4><a href="#/event/${e.id}">${esc(e.title)}</a></h4><p>${esc(placeShort(e))} · ${esc(dateText(e))}</p></div><span class="dot-c" style="--c:${cat(e).colors[0]}" title="${cat(e).short}"></span></div>`; }).join('')}</div>` : emptyState('A quiet month', 'Nothing starts in the next 30 days. Try the calendar for later months.')}
     </div></section>
 
@@ -535,7 +686,7 @@
 
     ${recent.length ? `<section class="section-tight"><div class="wrap">
       <div class="section-head"><div><div class="kicker">${icon('history', 'i-xs')} Pick up where you left off</div><h2>Recently viewed</h2></div></div>
-      <div class="rail">${recent.map(card).join('')}</div>
+      ${railHTML(recent.map(card).join(''), '')}
     </div></section>` : ''}
 
     <section class="section"><div class="wrap">
@@ -602,6 +753,7 @@
       });
       if (st === 'ended') list.reverse();
     } else if (sort === 'popular') list.sort((a, b) => b.hype - a.hype);
+    else if (sort === 'near') list.sort((a, b) => (kmTo(a) ?? 1e9) - (kmTo(b) ?? 1e9) || a.start.localeCompare(b.start));
     else if (sort === 'az') list.sort((a, b) => a.title.localeCompare(b.title));
     else if (sort === 'deadline') list.sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || a.start.localeCompare(b.start));
     return list;
@@ -642,7 +794,7 @@
             <div class="active-filters" id="r-active"></div>
             <div class="results-tools">
               <select class="sort-select" id="f-sort" aria-label="Sort by">
-                <option value="soon">Soonest first</option><option value="popular">Most popular</option><option value="deadline">Deadline</option><option value="az">A → Z</option><option value="relevance">Best match</option>
+                <option value="soon">Soonest first</option><option value="near">Nearest to me</option><option value="popular">Most popular</option><option value="deadline">Deadline</option><option value="az">A → Z</option><option value="relevance">Best match</option>
               </select>
               <div class="seg" role="group" aria-label="View"><button type="button" data-view="grid" aria-label="Grid view">${icon('grid')}</button><button type="button" data-view="list" aria-label="List view">${icon('list')}</button></div>
             </div>
@@ -669,7 +821,7 @@
     $('#f-city', app).addEventListener('change', (ev) => setParams((x) => x.set('city', ev.target.value), update));
     $('#f-free', app).addEventListener('change', (ev) => setParams((x) => x.set('free', ev.target.checked ? '1' : ''), update));
     $('#f-confirmed', app).addEventListener('change', (ev) => setParams((x) => x.set('confirmed', ev.target.checked ? '1' : ''), update));
-    $('#f-sort', app).addEventListener('change', (ev) => setParams((x) => x.set('sort', ev.target.value), update));
+    $('#f-sort', app).addEventListener('change', (ev) => { if (ev.target.value === 'near' && !USER_LOC) { requestNear(); return; } setParams((x) => x.set('sort', ev.target.value), update); });
     $$('[data-view]', app).forEach((b) => b.addEventListener('click', () => { store.set('view', b.dataset.view); setParams((x) => x.set('view', b.dataset.view), update); }));
     $('#r-active', app).addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-unset]');
@@ -679,6 +831,15 @@
       setParams((x) => { if (k === 'cat') x.set('cat', (x.get('cat') || '').split(',').filter((c) => c !== v).join(',')); else x.delete(k); if (k === 'state') x.delete('city'); }, update);
     });
     syncExplore(p);
+    if (p.get('sort') === 'near' && !USER_LOC) requestNear();
+  }
+
+  function requestNear() {
+    const onExplore = () => parseHash().parts[0] === 'explore';
+    toast('Finding events near you…', 'locate');
+    locate()
+      .then(() => { if (onExplore()) setParams((x) => x.set('sort', 'near'), syncExplore); })
+      .catch(() => { toast(LOC_FAIL, 'info'); if (onExplore()) setParams((x) => { if (x.get('sort') === 'near') x.delete('sort'); }, syncExplore); });
   }
 
   function syncExplore(p) {
@@ -705,7 +866,7 @@
     $$('[data-view]', app).forEach((b) => b.classList.toggle('on', b.dataset.view === view));
 
     const list = filterList(p);
-    $('#r-count', app).innerHTML = `<b>${list.length}</b> ${list.length === 1 ? 'event' : 'events'}`;
+    $('#r-count', app).innerHTML = `<b>${list.length}</b> ${list.length === 1 ? 'event' : 'events'}${sort === 'near' && USER_LOC ? ' <span class="near-note">' + icon('locate', 'i-xs') + ' nearest first</span>' : ''}`;
     const pills = [];
     if (q) pills.push(['q', `“${q}”`]);
     cats.forEach((c) => CATS[c] && pills.push(['cat:' + c, CATS[c].short]));
@@ -736,6 +897,11 @@
       list.filter((e) => status(e) !== 'live').forEach((e) => { (byM[monthKey(e.start)] = byM[monthKey(e.start)] || []).push(e); });
       Object.keys(byM).sort().forEach((m) => groups.push([monthLabel(m), byM[m]]));
       html = groups.map(([label, items]) => `<div class="month-sep">${esc(label)} <small>${plural(items.length, 'event')}</small></div>${items.map(item).join('')}`).join('');
+    } else if (sort === 'near' && USER_LOC) {
+      const bands = [['Within 50 km', 50], ['50–300 km away', 300], ['300–1,000 km away', 1000], ['Further afield', Infinity]];
+      const groups = bands.map(([label, max], i) => [label, list.filter((e) => { const k = kmTo(e); return k != null && k <= max && (i === 0 || k > bands[i - 1][1]); })]);
+      groups.push(['Online and multi-city', list.filter((e) => kmTo(e) == null)]);
+      html = groups.filter((g) => g[1].length).map(([label, items]) => `<div class="month-sep">${esc(label)} <small>${plural(items.length, 'event')}</small></div>${items.map(item).join('')}`).join('');
     } else {
       html = list.map(item).join('');
     }
@@ -795,6 +961,7 @@
                 </div>
               </div>
               <button class="btn btn-ghost" type="button" data-share="${e.id}">${icon('share', 'i-sm')} Share</button>
+              <button class="btn btn-ghost" type="button" data-poster="${e.id}" title="Download a 1080×1350 poster for Instagram or WhatsApp status">${icon('image', 'i-sm')} Poster</button>
             </div>
           </div>
         </div>
@@ -875,7 +1042,7 @@
     }
     const dayList = [...seasons.filter((e) => e.start <= sel && e.end >= sel), ...onDay(sel)];
     app.innerHTML = `
-      <section class="wrap page-head fade-in"><div class="kicker">Calendar</div><h1>What's on, day by day</h1><p>Confirmed events go on the grid. Events whose dates are still tentative are listed under the grid. Click a day to see everything on it.</p></section>
+      <section class="wrap page-head fade-in"><div class="kicker">Calendar</div><h1>What's on, day by day</h1><p>Confirmed events go on the grid. Events whose dates are still tentative are listed under the grid. Click a day to see everything on it.</p><a class="btn btn-ghost btn-sm" style="margin-top:14px" href="#/timeline">${icon('timeline', 'i-sm')} Season timeline view</a></section>
       <div class="wrap" style="padding-bottom:60px">
         <div class="cal-head">
           <h2>${MONTHS_LONG[M - 1]} ${Y}</h2>
@@ -899,6 +1066,56 @@
       cell.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(cell.dataset.day); } });
     });
     $$('[data-calcat]', app).forEach((b) => b.addEventListener('click', () => setParams((x) => { const s = new Set((x.get('cat') || '').split(',').filter(Boolean)); s.has(b.dataset.calcat) ? s.delete(b.dataset.calcat) : s.add(b.dataset.calcat); x.set('cat', [...s].join(',')); x.set('m', m); }, (params) => { const y = window.scrollY; renderCalendar(app, params); window.scrollTo(0, y); })));
+  }
+
+  /* ------------------------------------------------------------------ TIMELINE (season-at-a-glance Gantt) */
+  function renderTimeline(app, p) {
+    const range = [3, 6, 12].includes(Number(p.get('range'))) ? Number(p.get('range')) : 6;
+    const cats = (p.get('cat') || '').split(',').filter(Boolean);
+    const m0 = TODAY.slice(0, 7);
+    const from = m0 + '-01', to = shiftMonth(m0, range) + '-01'; // [from, to)
+    const days = diffDays(from, to);
+    const minPx = { 3: 760, 6: 1000, 12: 1560 }[range];
+    const pct = (d) => (Math.max(0, Math.min(days, diffDays(from, d))) / days) * 100;
+    const evs = DATA.filter((e) => isActive(e) && e.start < to && e.end >= from && (!cats.length || cats.includes(e.category)));
+    const groups = Object.keys(CATS).map((k) => [k, evs.filter((e) => e.category === k).sort((a, b) => a.start.localeCompare(b.start) || b.hype - a.hype)]).filter((g) => g[1].length);
+    const months = Array.from({ length: range }, (_, i) => shiftMonth(m0, i));
+    const todayPct = ((diffDays(from, TODAY) + 0.5) / days) * 100;
+    const gridLines = months.map((m) => `<span class="g-line" style="left:${pct(m + '-01').toFixed(3)}%"></span>`).join('') + `<span class="g-today" style="left:${todayPct.toFixed(3)}%"><b>Today</b></span>`;
+    const bar = (e) => {
+      const endEx = addDays(e.end, 1);
+      const left = pct(e.start < from ? from : e.start);
+      const width = Math.max(pct(endEx > to ? to : endEx) - left, 0.5);
+      const showLabel = (width / 100) * minPx > 118;
+      const cls = ['g-bar', e.confirmed ? '' : 'tent', status(e) === 'live' ? 'live' : '', e.start < from ? 'clip-l' : '', endEx > to ? 'clip-r' : ''].join(' ');
+      return `<a class="${cls}" href="#/event/${e.id}" style="left:${left.toFixed(3)}%;width:${width.toFixed(3)}%;--c1:${cat(e).colors[0]};--c2:${cat(e).colors[1]}" title="${esc(e.title)} · ${esc(dateText(e))}" aria-label="${esc(e.title)}, ${esc(dateText(e))}">${showLabel ? `<span>${esc(e.confirmed ? (duration(e) < 300 ? fmtRange(e.start, e.end).replace(/ \d{4}/g, '') : fmtRange(e.start, e.end)) : e.dateLabel || '')}</span>` : ''}</a>`;
+    };
+    const body = groups.map(([k, list]) => `
+      <div class="g-group"><div class="g-label"><span class="cat-dot" style="--c1:${CATS[k].colors[0]};--c2:${CATS[k].colors[1]}">${icon(CATS[k].icon, 'i-xs')}</span><b>${CATS[k].label}</b><small>${list.length}</small></div><div class="g-track"></div></div>
+      ${list.map((e) => `<div class="g-row"><div class="g-label"><a href="#/event/${e.id}">${esc(e.short || e.title)}</a><small>${esc(placeShort(e))}</small></div><div class="g-track">${bar(e)}</div></div>`).join('')}`).join('');
+
+    app.innerHTML = `
+      <section class="wrap page-head fade-in">
+        <div class="kicker">${icon('timeline', 'i-xs')} Timeline</div>
+        <h1>The season at a glance</h1>
+        <p>Every event in the next ${range} months on one timeline. Spot the clashes, plan your trips and find a free weekend.</p>
+      </section>
+      <div class="wrap" style="padding-bottom:60px">
+        <div class="g-controls">
+          <div class="seg" role="group" aria-label="Range">${[3, 6, 12].map((r) => `<button type="button" data-range="${r}" class="${r === range ? 'on' : ''}">${r} months</button>`).join('')}</div>
+          <div class="filter-chips">${Object.entries(CATS).map(([k, c]) => `<button type="button" class="chip ${cats.includes(k) ? 'on' : ''}" data-tlcat="${k}"><span class="dot" style="background:${c.colors[0]}"></span>${c.short}</button>`).join('')}</div>
+          <a class="btn btn-ghost btn-sm" href="#/calendar">${icon('cal', 'i-sm')} Calendar view</a>
+        </div>
+        <div class="g-legend"><span><i class="lg-solid"></i>Confirmed dates</span><span><i class="lg-tent"></i>Expected dates</span><span><i class="lg-live"></i>Live now</span><span class="g-hint">${icon('arrowR', 'i-xs')} Scroll sideways on small screens</span></div>
+        ${groups.length ? `<div class="g-scroll fade-in"><div class="gantt" style="--min:${minPx}px">
+          <div class="g-head"><div class="g-label">${plural(evs.length, 'event')}</div><div class="g-track">${months.map((m) => { const [y, mm] = m.split('-').map(Number); return `<span class="g-month" style="left:${pct(m + '-01').toFixed(3)}%;width:${(pct(shiftMonth(m, 1) + '-01') - pct(m + '-01')).toFixed(3)}%">${MONTHS[mm - 1]}${mm === 1 || m === m0 ? ` <small>${y}</small>` : ''}</span>`; }).join('')}</div></div>
+          <div class="g-body"><div class="g-grid">${gridLines}</div>${body}</div>
+        </div></div>` : emptyState('Nothing in this window', 'No events match these filters. Try another category or a longer range.')}
+      </div>`;
+
+    const rerender = (params) => { const y = window.scrollY; const sx = $('.g-scroll', app)?.scrollLeft || 0; renderTimeline(app, params); window.scrollTo(0, y); const s = $('.g-scroll', app); if (s) s.scrollLeft = sx; };
+    $$('[data-range]', app).forEach((b) => b.addEventListener('click', () => setParams((x) => x.set('range', b.dataset.range === '6' ? '' : b.dataset.range), rerender)));
+    $$('[data-tlcat]', app).forEach((b) => b.addEventListener('click', () => setParams((x) => { const s = new Set((x.get('cat') || '').split(',').filter(Boolean)); s.has(b.dataset.tlcat) ? s.delete(b.dataset.tlcat) : s.add(b.dataset.tlcat); x.set('cat', [...s].join(',')); }, rerender)));
   }
 
   /* ------------------------------------------------------------------ MAP */
@@ -932,7 +1149,7 @@
             <h1>Event map</h1>
             <p id="map-sub"></p>
             <div class="filter-chips">${Object.entries(CATS).map(([k, c]) => `<button type="button" class="chip ${cats.includes(k) ? 'on' : ''}" data-mapcat="${k}"><span class="dot" style="background:${c.colors[0]}"></span>${c.short}</button>`).join('')}</div>
-            <label class="toggle" style="margin-top:12px">Include past events<input type="checkbox" id="map-ended" ${showEnded ? 'checked' : ''}></label>
+            <div class="map-tools"><label class="toggle">Include past events<input type="checkbox" id="map-ended" ${showEnded ? 'checked' : ''}></label><button class="btn btn-ghost btn-sm" type="button" id="map-near">${icon('locate', 'i-sm')} Near me</button></div>
           </div>
           <div class="map-list" id="map-list"></div>
         </aside>
@@ -942,16 +1159,24 @@
       const pp = parseHash().params;
       const cs = (pp.get('cat') || '').split(',').filter(Boolean);
       const ended = pp.get('ended') === '1';
-      return DATA.filter((e) => (!cs.length || cs.includes(e.category)) && (ended || isActive(e))).sort((a, b) => (status(a) === 'live' ? 0 : 1) - (status(b) === 'live' ? 0 : 1) || a.start.localeCompare(b.start));
+      const list = DATA.filter((e) => (!cs.length || cs.includes(e.category)) && (ended || isActive(e)));
+      if (pp.get('near') === '1' && USER_LOC) return list.sort((a, b) => (kmTo(a) ?? 1e9) - (kmTo(b) ?? 1e9) || a.start.localeCompare(b.start));
+      return list.sort((a, b) => (status(a) === 'live' ? 0 : 1) - (status(b) === 'live' ? 0 : 1) || a.start.localeCompare(b.start));
     };
-    let markers = {}, layer = null, map = null;
+    let markers = {}, layer = null, map = null, meMarker = null;
+    const showMe = (fly) => {
+      if (!map || !USER_LOC) return;
+      if (meMarker) meMarker.remove();
+      meMarker = window.L.marker([USER_LOC.lat, USER_LOC.lng], { icon: window.L.divIcon({ className: '', html: '<div class="map-me" title="You are here"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: 2000, keyboard: false }).addTo(map);
+      if (fly) map.flyTo([USER_LOC.lat, USER_LOC.lng], 7, { duration: 0.9 });
+    };
 
     const draw = () => {
       const list = visible();
       const onMap = list.filter((e) => e.lat != null);
       const off = list.length - onMap.length;
       $('#map-sub').textContent = `${plural(onMap.length, 'event')} pinned${off ? ` · ${off} online or multi-city` : ''}`;
-      $('#map-list').innerHTML = list.map((e) => `<a class="map-item" href="#/event/${e.id}" data-mapid="${e.id}"><span class="dot-c" style="--c:${cat(e).colors[0]}"></span><span><b>${esc(e.title)}</b><span>${esc(dateText(e))} · ${esc(placeShort(e))}${status(e) === 'live' ? ' · <strong style="color:var(--live)">Live</strong>' : ''}</span></span></a>`).join('') || `<p style="padding:16px;color:var(--ink-3)">No events for these filters.</p>`;
+      $('#map-list').innerHTML = list.map((e) => `<a class="map-item" href="#/event/${e.id}" data-mapid="${e.id}"><span class="dot-c" style="--c:${cat(e).colors[0]}"></span><span><b>${esc(e.title)}</b><span>${esc(dateText(e))} · ${esc(placeShort(e))}${distTag(e)}${status(e) === 'live' ? ' · <strong style="color:var(--live)">Live</strong>' : ''}</span></span></a>`).join('') || `<p style="padding:16px;color:var(--ink-3)">No events for these filters.</p>`;
       if (!map) return;
       layer.clearLayers(); markers = {};
       const seen = {};
@@ -972,6 +1197,13 @@
       setParams((x) => { const s = new Set((x.get('cat') || '').split(',').filter(Boolean)); s.has(b.dataset.mapcat) ? s.delete(b.dataset.mapcat) : s.add(b.dataset.mapcat); x.set('cat', [...s].join(',')); }, draw);
     }));
     $('#map-ended', app).addEventListener('change', (ev) => setParams((x) => x.set('ended', ev.target.checked ? '1' : ''), draw));
+    $('#map-near', app).addEventListener('click', (ev) => {
+      const b = ev.currentTarget;
+      b.disabled = true;
+      locate().then(() => { if (!document.getElementById('map')) return; setParams((x) => x.set('near', '1'), draw); showMe(true); toast('Showing events nearest to you', 'locate'); })
+        .catch(() => toast(LOC_FAIL, 'info'))
+        .finally(() => { b.disabled = false; });
+    });
     $('#map-list', app).addEventListener('mouseover', (ev) => {
       const a = ev.target.closest('[data-mapid]');
       if (a && markers[a.dataset.mapid]) markers[a.dataset.mapid].setZIndexOffset(1000);
@@ -993,6 +1225,7 @@
       map._fr_tiles = L.tileLayer(tileUrl(), { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
       layer = L.layerGroup().addTo(map);
       draw();
+      if (parseHash().params.get('near') === '1') showMe(true);
     }).catch(() => {
       const el = document.getElementById('map');
       if (el) el.innerHTML = `<div class="map-fallback">${emptyState('Map unavailable', 'We could not load the map tiles (are you offline?). The list on the right still works.')}</div>`;
@@ -1095,6 +1328,8 @@
     if (!q) {
       const live = DATA.filter((e) => status(e) === 'live').sort((a, b) => duration(a) - duration(b)).slice(0, 4);
       const next = DATA.filter((e) => status(e) === 'upcoming').sort((a, b) => a.start.localeCompare(b.start)).slice(0, 6);
+      const shortcut = (href, ic, title, sub) => `<li role="option"><a href="${href}"><span class="pthumb pthumb-ic">${icon(ic)}</span><span><b>${title}</b><span>${sub}</span></span>${icon('arrowR', 'i-sm')}</a></li>`;
+      html += `<li class="pgroup">Shortcuts</li>` + shortcut('#/surprise', 'dice', 'Surprise me', 'Jump to a random upcoming event') + shortcut('#/explore?sort=near', 'locate', 'Events near me', 'Sorted by distance from where you are') + shortcut('#/timeline', 'timeline', 'Season timeline', 'Every event of the next 6 months side by side');
       if (live.length) { html += `<li class="pgroup">Happening now</li>` + live.map(item).join(''); palItems.push(...live); }
       html += `<li class="pgroup">Coming up</li>` + next.map(item).join(''); palItems.push(...next);
     } else {
@@ -1135,11 +1370,15 @@
   }
 
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('[data-save],[data-open-search],[data-close-search],[data-theme-toggle],[data-copy],[data-ics],[data-ics-all],[data-share],[data-cal-toggle],[data-open-filters],[data-close-filters],[data-save-all],[data-clear-saved]');
+    const t = ev.target.closest('[data-save],[data-open-search],[data-close-search],[data-theme-toggle],[data-copy],[data-ics],[data-ics-all],[data-share],[data-cal-toggle],[data-open-filters],[data-close-filters],[data-save-all],[data-clear-saved],[data-surprise],[data-poster],[data-rail],[data-to-top]');
     if (!t) {
       $$('[data-cal-menu].open').forEach((m) => m.classList.remove('open'));
       return;
     }
+    if (t.hasAttribute('data-surprise')) { ev.preventDefault(); surprise(); return; }
+    if (t.dataset.poster) { const e = BY_ID[t.dataset.poster]; if (e) sharePoster(e, t); return; }
+    if (t.dataset.rail) { const r = $('.rail', t.parentElement); r.scrollBy({ left: Number(t.dataset.rail) * r.clientWidth * 0.85, behavior: 'smooth' }); return; }
+    if (t.hasAttribute('data-to-top')) { window.scrollTo({ top: 0, behavior: 'smooth' }); $('#app').focus({ preventScroll: true }); return; }
     if (t.dataset.save) { ev.preventDefault(); ev.stopPropagation(); toggleSave(t.dataset.save); return; }
     if (t.hasAttribute('data-open-search')) { openPalette(); return; }
     if (t.hasAttribute('data-close-search')) { closePalette(); return; }
@@ -1197,7 +1436,12 @@
     $$('[data-suggest-link]').forEach((a) => { a.href = SUGGEST_URL; });
     $$('[data-repo-link]').forEach((a) => { a.href = REPO_URL; });
     $('#palette-q').addEventListener('input', renderPalette);
-    window.addEventListener('scroll', () => $('.site-header').classList.toggle('scrolled', window.scrollY > 8), { passive: true });
+    const toTop = $('[data-to-top]');
+    window.addEventListener('scroll', () => {
+      $('.site-header').classList.toggle('scrolled', window.scrollY > 8);
+      if (toTop) toTop.classList.toggle('show', window.scrollY > 900);
+    }, { passive: true });
+    window.addEventListener('resize', () => $$('.rail-wrap').forEach((w) => $('.rail', w).dispatchEvent(new Event('scroll'))), { passive: true });
     window.addEventListener('hashchange', render);
     updateSavedUI();
 
