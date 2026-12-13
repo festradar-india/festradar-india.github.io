@@ -488,6 +488,7 @@ kbd {
 .live-banner { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--live-soft); color: var(--live); font-weight: 700; }
 .live-banner::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--live); animation: pulse 1.6s infinite; }
 .ended-banner { padding: 14px 16px; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); font-weight: 600; font-size: 14px; }
+.ended-banner a, .note-box a { color: var(--brand-strong); text-decoration: underline; text-underline-offset: 2px; }
 .map-frame { width: 100%; aspect-ratio: 4/3; border: 0; border-radius: 14px; background: var(--surface-2); filter: saturate(.85); }
 [data-theme="dark"] .map-frame { filter: invert(.9) hue-rotate(180deg) saturate(.6) brightness(.95); }
 .share-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

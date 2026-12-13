@@ -106,7 +106,7 @@
   const startMs = (e) => Date.parse(e.start + 'T00:00:00+05:30');
 
   /* ------------------------------------------------------------------ state */
-  let DATA = [], BY_ID = {}, META = {};
+  let RAW = [], DATA = [], BY_ID = {}, META = {};
   let TODAY = todayIST();
   let saved = new Set(store.get('saved', []));
   let lastPath = null;
@@ -122,6 +122,47 @@
   const placeLong = (e) => (e.mode === 'online' ? 'Online' : [e.venue, e.city !== e.venue ? e.city : '', e.state].filter(Boolean).join(', '));
   const entryShort = (e) => ({ free: 'Free', 'free-reg': 'Free · register', paid: 'Paid', varies: 'Free & paid' }[e.entry] || 'See site');
   const eventUrl = (e) => location.origin + location.pathname + '#/event/' + e.id;
+
+  /* ------------------------------------------------------------------ yearly roll-forward
+     Events with "recurs" keep the site full even when nobody updates events.json: once the
+     latest edition in a series has ended, its next edition is projected one year on and shown
+     as "Expected" until real dates are added. "fixed" = same days every year; "yearly" = same
+     time of year, so only the month is shown. */
+  const seriesOf = (e) => e.series || e.id.replace(/-20\d\d(?:-\d\d)?(?=-|$)/, '');
+  function shiftYears(s, n) { const x = D(s); x.setUTCFullYear(x.getUTCFullYear() + n); return isoOf(x); }
+  function monthSpan(a, b) {
+    const A = D(a), B = D(b);
+    const [ma, ya, mb, yb] = [MONTHS[A.getUTCMonth()], A.getUTCFullYear(), MONTHS[B.getUTCMonth()], B.getUTCFullYear()];
+    if (ya === yb && ma === mb) return `${ma} ${ya}`;
+    if (ya === yb) return `${ma} – ${mb} ${ya}`;
+    return `${ma} ${ya} – ${mb} ${yb}`;
+  }
+  const shiftTitleYears = (t, n) => (t || '').replace(/\b(20\d\d)(?:([–-])(\d\d))?\b/g, (m, y, sep, yy) => String(+y + n) + (sep ? sep + pad((+yy + n) % 100) : ''));
+  function withProjections(events) {
+    const latest = {};
+    for (const e of events) { const k = seriesOf(e); if (!latest[k] || e.start > latest[k].start) latest[k] = e; }
+    const ids = new Set(events.map((e) => e.id));
+    const out = events.slice();
+    for (const e of Object.values(latest)) {
+      if (!['yearly', 'fixed'].includes(e.recurs) || TODAY <= e.end) continue;
+      let n = 1;
+      while (shiftYears(e.end, n) < TODAY) n++;
+      const start = shiftYears(e.start, n), end = shiftYears(e.end, n);
+      const id = seriesOf(e) + '-' + start.slice(0, 4);
+      if (ids.has(id)) continue;
+      const last = e.confirmed ? fmtRange(e.start, e.end) : (e.dateLabel || monthSpan(e.start, e.end)).replace(/^(Expected|Usually|Proposed)\s+/i, '');
+      out.push(Object.assign({}, e, {
+        id, start, end, confirmed: false, projected: true, projectedFrom: e.id, featured: false, deadline: null,
+        title: shiftTitleYears(e.title, n), short: shiftTitleYears(e.short, n),
+        dateLabel: 'Expected ' + (e.recurs === 'fixed' ? fmtRange(start, end) : monthSpan(start, end)),
+        note: `Projected from the last edition (${last}), since this event happens every year${e.recurs === 'fixed' ? ' on the same dates' : ' around the same time'}. The organiser hasn't announced the new dates here yet, so check the official site before you plan.`,
+        price: e.price ? 'Last edition: ' + e.price : '',
+      }));
+      ids.add(id);
+    }
+    return out;
+  }
+  const nextEdition = (e) => DATA.find((x) => x.projectedFrom === e.id);
 
   function relLabel(n) {
     if (n <= 0) return 'Today';
@@ -727,7 +768,10 @@
 
     let sideTop = '';
     if (s === 'live') sideTop = `<div class="live-banner">Live now · ${e.end === TODAY ? 'last day today' : 'ends in ' + plural(diffDays(TODAY, e.end), 'day')}</div>`;
-    else if (s === 'ended') sideTop = `<div class="ended-banner">This ${e.confirmed ? 'event ended' : 'expected window passed'} on ${fmtDay(e.end)}. Look out for the next edition!</div>`;
+    else if (s === 'ended') {
+      const nx = nextEdition(e);
+      sideTop = `<div class="ended-banner">This ${e.confirmed ? 'event ended' : 'expected window passed'} on ${fmtDay(e.end)}. ${nx ? `Next edition: <a href="#/event/${nx.id}"><b>${esc(nx.dateLabel)}</b></a>` : 'Look out for the next edition!'}</div>`;
+    }
     else sideTop = `<h3>${e.confirmed ? 'Starts in' : 'Expected to start in about'}</h3><div class="side-count" data-cd="${startMs(e)}">${['d', 'h', 'm', 's'].map((u) => `<div><b data-u="${u}">--</b><span>${{ d: 'Days', h: 'Hrs', m: 'Min', s: 'Sec' }[u]}</span></div>`).join('')}</div>`;
 
     app.innerHTML = `
@@ -740,7 +784,7 @@
             <h1>${esc(e.title)}</h1>
             <div class="org">${esc(e.org)} · ${esc(dateText(e))} · ${esc(placeShort(e))}</div>
             <div class="ev-actions">
-              ${e.website ? `<a class="btn btn-primary" href="${esc(e.website)}" target="_blank" rel="noopener">${host(e.website) === host(e.source) && e.website === e.source ? 'Read announcement' : 'Official website'} ${icon('external', 'i-sm')}</a>` : ''}
+              ${e.website ? `<a class="btn btn-primary" href="${esc(e.website)}" target="_blank" rel="noopener">${e.website === e.source ? (e.projected ? 'Last year’s announcement' : 'Read announcement') : 'Official website'} ${icon('external', 'i-sm')}</a>` : ''}
               <button class="btn btn-ghost" type="button" data-save="${e.id}" aria-pressed="${saved.has(e.id)}">${icon('heart', 'i-sm')} <span data-save-label>${saved.has(e.id) ? 'Saved' : 'Save'}</span></button>
               <div class="cal-menu" data-cal-menu>
                 <button class="btn btn-ghost" type="button" data-cal-toggle aria-haspopup="true">${icon('cal', 'i-sm')} Add to calendar</button>
@@ -764,11 +808,11 @@
             <div><span class="ic">${icon('building')}</span><div><small>Organiser</small><b>${esc(e.org)}</b><p>${e.mode === 'online' ? 'Online event' : e.mode === 'hybrid' ? 'Hybrid' : 'In person'}</p></div></div>
             ${e.deadline ? `<div style="grid-column:1/-1"><span class="ic" style="color:var(--brand)">${icon('clock')}</span><div><small>Registration deadline</small><b>${fmtDay(e.deadline, true)}</b><p>${e.deadline >= TODAY ? plural(diffDays(TODAY, e.deadline), 'day') + ' left' : 'Closed'}</p></div></div>` : ''}
           </div>
-          ${e.note ? `<div class="note-box">${icon('info')}<div><b>About these dates.</b> ${esc(e.note)}</div></div>` : ''}
+          ${e.note ? `<div class="note-box">${icon('info')}<div><b>About these dates.</b> ${esc(e.note)}${e.projected && BY_ID[e.projectedFrom] ? ` <a href="#/event/${e.projectedFrom}">See the last edition</a>.` : ''}</div></div>` : ''}
           <div class="prose">
-            <h2>About</h2>
+            <h2>${e.projected ? 'About (from the last edition)' : 'About'}</h2>
             <p>${esc(e.about)}</p>
-            ${e.highlights && e.highlights.length ? `<h2>Highlights</h2><ul class="highlights">${e.highlights.map((h) => `<li>${icon('sparkles')}<span>${esc(h)}</span></li>`).join('')}</ul>` : ''}
+            ${e.highlights && e.highlights.length ? `<h2>${e.projected ? 'Highlights from the last edition' : 'Highlights'}</h2><ul class="highlights">${e.highlights.map((h) => `<li>${icon('sparkles')}<span>${esc(h)}</span></li>`).join('')}</ul>` : ''}
             ${e.tags && e.tags.length ? `<h2>Tags</h2><div class="tags">${e.tags.map((t) => `<a class="tag" href="#/explore?q=${encodeURIComponent(t)}">#${esc(t)}</a>`).join('')}</div>` : ''}
           </div>
         </div>
@@ -784,7 +828,7 @@
               <button type="button" data-copy="${esc(eventUrl(e))}" aria-label="Copy link" title="Copy link">${icon('link')}</button>
             </div>
           </div>
-          <p class="source-line">${icon('info', 'i-xs')} Details from <a href="${esc(e.source)}" target="_blank" rel="noopener">${esc(host(e.source))}</a>. Last checked ${fmtDay(META.updated)}. Always confirm with the organiser before you travel or pay.</p>
+          <p class="source-line">${icon('info', 'i-xs')} ${e.projected ? 'Details of the last edition' : 'Details'} from <a href="${esc(e.source)}" target="_blank" rel="noopener">${esc(host(e.source))}</a>. Last checked ${fmtDay(META.updated)}. Always confirm with the organiser before you travel or pay.</p>
         </aside>
       </div>
       ${similar.length ? `<section class="section" style="padding-top:0"><div class="wrap"><div class="section-head"><div><div class="kicker">More like this</div><h2>Similar ${c.short.toLowerCase()} events</h2></div><a class="link-more" href="#/explore?cat=${e.category}">See all ${icon('arrowR', 'i-sm')}</a></div><div class="grid">${similar.map(card).join('')}</div></div></section>` : ''}
@@ -1002,7 +1046,7 @@
         <div class="faq">
           <details open><summary>Where does the information come from?</summary><p>Each event is compiled from public sources: organisers' official announcements, institute calendars and reputable news coverage. Every event page links to its source and shows when it was last checked (${fmtDay(META.updated)}).</p></details>
           <details><summary>What's the difference between “confirmed” and “expected” dates?</summary><p>${confirmed} of ${DATA.length} events have dates announced by the organiser or reported by multiple outlets. The rest are marked <b>Expected</b>: their dates are estimated from earlier editions and shown in amber until the organiser announces them. The calendar only puts confirmed events on the grid.</p></details>
-          <details><summary>Does the site update itself?</summary><p>Yes, in part. Every visit uses today's date (India time) to sort events into Live now, Upcoming and Past, recalculate countdowns and deadlines, and move finished events off the main lists. New events and new dates are added to the data file as organisers announce them.</p></details>
+          <details><summary>Does the site update itself?</summary><p>Yes, in part. Every visit uses today's date (India time) to sort events into Live now, Upcoming and Past, recalculate countdowns and deadlines, and move finished events off the main lists. When a yearly event ends, its next edition appears straight away as <b>Expected</b>, timed from the last one, so the radar never runs dry. Real dates replace the estimate once organisers announce them.</p></details>
           <details><summary>Do I need an account?</summary><p>No. Browse everything freely. Saved events stay in your own browser (localStorage), and you can share your list with a link or export it to Google, Apple or Outlook calendars.</p></details>
           <details><summary>Can I install it like an app?</summary><p>Yes. On Android or desktop Chrome, use “Install app” or “Add to Home screen”. On iPhone, use Share → Add to Home Screen. Pages you've opened stay available offline.</p></details>
           <details><summary>How do I get an event listed or corrected?</summary><p>Open a suggestion on GitHub (no coding needed) with the event name, dates, venue and a link to the official announcement.</p></details>
@@ -1142,6 +1186,13 @@
   });
 
   /* ------------------------------------------------------------------ boot */
+  function setData() {
+    DATA = withProjections(RAW);
+    DATA.sort((a, b) => a.start.localeCompare(b.start));
+    BY_ID = Object.fromEntries(DATA.map((e) => [e.id, e]));
+    const live = DATA.filter((e) => status(e) === 'live').length;
+    $('[data-footer-meta]').textContent = `${DATA.length} events tracked · ${live} live today · Data last checked ${fmtDay(META.updated)}`;
+  }
   async function boot() {
     $$('[data-suggest-link]').forEach((a) => { a.href = SUGGEST_URL; });
     $$('[data-repo-link]').forEach((a) => { a.href = REPO_URL; });
@@ -1155,19 +1206,16 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
       META = { updated: json.updated };
-      DATA = (json.events || []).filter((e) => e && e.id && e.start && e.end && CATS[e.category]).map((e) => (e.end < e.start ? Object.assign(e, { end: e.start }) : e));
-      DATA.sort((a, b) => a.start.localeCompare(b.start));
-      BY_ID = Object.fromEntries(DATA.map((e) => [e.id, e]));
+      RAW = (json.events || []).filter((e) => e && e.id && e.start && e.end && CATS[e.category]).map((e) => (e.end < e.start ? Object.assign(e, { end: e.start }) : e));
     } catch (err) {
       $('#app').innerHTML = `<div class="wrap section">${emptyState('Could not load events', 'Check your connection and refresh the page.', '<button class="btn btn-primary" onclick="location.reload()">Retry</button>')}</div>`;
       return;
     }
-    const live = DATA.filter((e) => status(e) === 'live').length;
-    $('[data-footer-meta]').textContent = `${DATA.length} events tracked · ${live} live today · Data last checked ${fmtDay(META.updated)}`;
+    setData();
     render();
     setInterval(tickCountdowns, 1000);
     // Roll over to the next day automatically if the tab stays open past midnight IST.
-    setInterval(() => { const t = todayIST(); if (t !== TODAY) { TODAY = t; render(); } }, 60e3);
+    setInterval(() => { const t = todayIST(); if (t !== TODAY) { TODAY = t; setData(); render(); } }, 60e3);
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

@@ -1,6 +1,6 @@
 /* FestRadar service worker: offline support. Bump VERSION when shipping changes. */
-const VERSION = 'festradar-v1';
-const CORE = ['./', 'index.html', 'assets/css/styles.css?v=6', 'assets/js/app.js?v=6', 'assets/img/favicon.svg', 'manifest.webmanifest', 'data/events.json'];
+const VERSION = 'festradar-v2';
+const CORE = ['./', 'index.html', 'assets/css/styles.css?v=8', 'assets/js/app.js?v=8', 'assets/img/favicon.svg', 'manifest.webmanifest', 'data/events.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));

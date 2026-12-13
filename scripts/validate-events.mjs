@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const CATS = ['cultural', 'tech', 'hackathon', 'conference', 'music', 'arts', 'culture', 'sports'];
 const ENTRY = ['free', 'free-reg', 'paid', 'varies'];
 const MODE = ['offline', 'online', 'hybrid'];
+const RECURS = ['yearly', 'fixed'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const json = JSON.parse(readFileSync(new URL('../data/events.json', import.meta.url), 'utf8'));
@@ -31,6 +32,9 @@ for (const [i, e] of (json.events || []).entries()) {
   if (e.confirmed === false && !e.dateLabel) errors.push(`${where}: tentative events need a "dateLabel"`);
   if ((e.lat == null) !== (e.lng == null)) errors.push(`${where}: give both lat and lng, or neither`);
   for (const k of ['website', 'source']) if (e[k] && !/^https:\/\//.test(e[k])) errors.push(`${where}: ${k} must start with https://`);
+  if (e.recurs !== undefined && !RECURS.includes(e.recurs)) errors.push(`${where}: recurs must be one of ${RECURS.join(', ')} (or left out)`);
+  if (e.series !== undefined && !/^[a-z0-9-]+$/.test(e.series)) errors.push(`${where}: series must be lowercase letters, numbers and dashes`);
+  if (e.recurs && !e.series) errors.push(`${where}: recurring events need a "series" (the id without the year), shared by every edition`);
 }
 
 if (errors.length) {

@@ -22,6 +22,15 @@ FestRadar is a free, sign-up-free website for discovering college fests, hackath
 
 Every event has `"confirmed": true` or `false`. Confirmed events have dates announced by the organiser or reported by multiple outlets. Expected events (shown in amber) have dates estimated from earlier editions, with a note explaining the estimate. The calendar grid shows only confirmed events.
 
+## Yearly events roll forward by themselves
+
+The site keeps listing upcoming events even if nobody edits the data. Events with a `"recurs"` value repeat every year. Once the latest edition in a `"series"` has ended, the browser adds the next edition one year later as **Expected**:
+
+- `"recurs": "fixed"` is for events held on the same days every year, such as Republic Day on 26 January or Hornbill on 1–10 December. The projected edition shows the exact expected days.
+- `"recurs": "yearly"` is for events held around the same time each year. The projected edition shows only the month.
+
+A projected edition borrows the last edition's details, labelled as such. It disappears as soon as a real entry with the same `"series"` and a later start date is added to `events.json`. Leave `recurs` out for one-off events, events that skip years (Aero India is held every two years), events whose host city rotates (ICPC regionals) and lunar-calendar festivals whose month moves (Holi, Goa Carnival).
+
 ## Updating events
 
 All data lives in [`data/events.json`](data/events.json). To add or fix an event, edit that file on GitHub and commit. The site updates within a minute or two.
@@ -38,6 +47,7 @@ All data lives in [`data/events.json`](data/events.json). To add or fix an event
   "lat": 19.1334, "lng": 72.9133,      // null for online / multi-city events
   "start": "2027-12-18", "end": "2027-12-21",
   "confirmed": true,                   // false → also add "dateLabel" and a "note"
+  "series": "mood-indigo", "recurs": "yearly", // optional: same series for every edition; recurs = yearly | fixed
   "deadline": "2027-12-01",            // optional registration deadline
   "mode": "offline",                   // offline | online | hybrid
   "entry": "free-reg",                 // free | free-reg | paid | varies
@@ -49,6 +59,8 @@ All data lives in [`data/events.json`](data/events.json). To add or fix an event
   "featured": false, "hype": 90        // hype (0–100) is used for "Most popular" sorting
 }
 ```
+
+When you add the next edition of a recurring event, give it a new `id` and the **same** `series` and `recurs` values. When you clean out old events, always keep the latest edition of each recurring series, even after it has ended, until its next edition is in the file: the roll-forward projects from it.
 
 Also update the top-level `"updated"` date. A GitHub Action (`.github/workflows/validate.yml`) checks the file on every push. You can run the same check locally with `node scripts/validate-events.mjs`.
 
