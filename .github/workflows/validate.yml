@@ -1,0 +1,17 @@
+name: Validate event data
+
+on:
+  push:
+    paths: ['data/events.json', 'scripts/validate-events.mjs']
+  pull_request:
+    paths: ['data/events.json']
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/validate-events.mjs

@@ -1,0 +1,45 @@
+name: Suggest an event
+description: Tell us about a fest, hackathon, concert or festival that should be on FestRadar.
+title: "[Event] "
+labels: ["event suggestion"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Event name
+      placeholder: e.g. Mood Indigo 2027
+    validations:
+      required: true
+  - type: input
+    id: organiser
+    attributes:
+      label: Organiser / college
+      placeholder: e.g. IIT Bombay
+    validations:
+      required: true
+  - type: input
+    id: dates
+    attributes:
+      label: Dates
+      placeholder: e.g. 16–19 Dec 2027 (or "expected Jan 2028")
+    validations:
+      required: true
+  - type: input
+    id: venue
+    attributes:
+      label: Venue and city
+      placeholder: e.g. IIT Bombay campus, Powai, Mumbai
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Official link or announcement
+      description: An official website, social post or news article that confirms the dates.
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: Anything else?
+      description: Entry fee, highlights, registration deadline…
