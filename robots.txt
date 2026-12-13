@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://uchathyakg-bit.github.io/festradar/sitemap.xml
